@@ -11,17 +11,18 @@ import org.slf4j.LoggerFactory;
 import userservice.dao.UserDao;
 import userservice.dao.HibernateUserDao;
 import userservice.entity.User;
+import userservice.service.UserService;
 import java.util.List;
 import java.util.Scanner;
 
 public class Main {
     private static final Logger LOGGER = LoggerFactory.getLogger(Main.class);
     private final Scanner scanner;
-    private final UserDao userDao;
+    private final UserService userService;
 
     public Main(Scanner scanner, UserDao userDao) {
         this.scanner = scanner;
-        this.userDao = userDao;
+        this.userService = new UserService(userDao);
     }
 
     public static void main(String[] args) {
@@ -75,18 +76,18 @@ public class Main {
         String email = readNonEmpty("Email: ");
         int age = readAge();
         User user = new User(name, email, age);
-        userDao.create(user);
+        userService.create(user);
         System.out.println("Создан пользователь с ID: " + user.getId());
     }
 
     private void findUser() {
         long id = readId();
-        User user = userDao.findById(id);
+        User user = userService.findById(id);
         System.out.println(user == null ? "Пользователь не найден." : user);
     }
 
     private void showAllUsers() {
-        List<User> users = userDao.findAll();
+        List<User> users = userService.findAll();
         if (users.isEmpty()) {
             System.out.println("Пользователей пока нет.");
             return;
@@ -96,20 +97,20 @@ public class Main {
 
     private void updateUser() {
         long id = readId();
-        if (userDao.findById(id) == null) {
+        if (userService.findById(id) == null) {
             System.out.println("Пользователь не найден.");
             return;
         }
         String name = readNonEmpty("Новое имя: ");
         String email = readNonEmpty("Новый email: ");
         int age = readAge();
-        boolean updated = userDao.update(id, name, email, age);
+        boolean updated = userService.update(id, name, email, age);
         System.out.println(updated ? "Пользователь обновлён." : "Пользователь не найден.");
     }
 
     private void deleteUser() {
         long id = readId();
-        boolean deleted = userDao.delete(id);
+        boolean deleted = userService.delete(id);
         System.out.println(deleted ? "Пользователь удалён." : "Пользователь не найден.");
     }
 
