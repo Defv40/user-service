@@ -1,10 +1,12 @@
 package userservice.service;
 
+import org.springframework.stereotype.Service;
 import userservice.dao.UserDao;
 import userservice.entity.User;
 import java.util.List;
 
 // Service-слой делегируем операции DAO
+@Service
 public class UserService {
     private final UserDao userDao;
 

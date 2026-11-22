@@ -1,17 +1,20 @@
 package userservice.dao;
 
-import org.hibernate.SessionFactory;
-import org.hibernate.cfg.Configuration;
-import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import userservice.UserServiceApplication;
 import userservice.entity.User;
 import java.util.List;
 
@@ -19,50 +22,50 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Testcontainers
 @Execution(ExecutionMode.SAME_THREAD)
-class HibernateUserDaoIntegrationTest {
+class JpaUserDaoIntegrationTest {
 
     @Container
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16");
 
-    private static SessionFactory sessionFactory;
+    private static ConfigurableApplicationContext context;
     private static UserDao dao;
 
     @BeforeAll
-    static void configureHibernate() {
-        // Hibernate создаёт схему по разметке User
-        sessionFactory = new Configuration()
-                .addAnnotatedClass(User.class)
-                .setProperty("hibernate.connection.url", POSTGRES.getJdbcUrl())
-                .setProperty("hibernate.connection.username", POSTGRES.getUsername())
-                .setProperty("hibernate.connection.password", POSTGRES.getPassword())
-                .setProperty("hibernate.hbm2ddl.auto", "create-drop")
-                .buildSessionFactory();
-        dao = new HibernateUserDao(sessionFactory);
+    static void startSpring() {
+        context = new SpringApplicationBuilder(UserServiceApplication.class)
+                .web(WebApplicationType.NONE)
+                .run(
+                        "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
+                        "--spring.datasource.username=" + POSTGRES.getUsername(),
+                        "--spring.datasource.password=" + POSTGRES.getPassword(),
+                        "--spring.jpa.hibernate.ddl-auto=create-drop"
+                );
+        dao = context.getBean(UserDao.class);
     }
 
     @AfterAll
-    static void closeHibernate() {
-        if (sessionFactory != null) {
-            sessionFactory.close();
+    static void closeSpring() {
+        if (context != null) {
+            context.close();
         }
     }
 
     // DAO фиксирует свои транзакции, перед каждым тестом очищаем таблицу
     @BeforeEach
     void clearUsers() {
-        sessionFactory.inTransaction(session -> session.createMutationQuery("delete from User").executeUpdate());
+        context.getBean(JdbcTemplate.class).update("delete from users");
     }
 
     @Test
     void createsUserAndFindsItById() {
-        User user = createUser("Maks", "maks@example.com", 27);
+        User user = createUser("Maks", "maks@gmail.com", 27);
 
         assertNotNull(user.getId());
         User saved = dao.findById(user.getId());
         assertNotNull(saved);
         assertEquals(user.getId(), saved.getId());
         assertEquals("Maks", saved.getName());
-        assertEquals("maks@example.com", saved.getEmail());
+        assertEquals("maks@gmail.com", saved.getEmail());
         assertEquals(27, saved.getAge());
         assertNotNull(saved.getCreatedAt());
     }
@@ -70,18 +73,18 @@ class HibernateUserDaoIntegrationTest {
     @Test
     void findsAllUsersInIdOrder() {
         assertTrue(dao.findAll().isEmpty());
-        User first = createUser("Maks", "maks@example.com", 27);
-        User second = createUser("German", "german@example.com", 32);
+        User first = createUser("Maks", "maks@gmail.com", 27);
+        User second = createUser("German", "german@gmail.com", 32);
 
         assertEquals(List.of(first.getId(), second.getId()), dao.findAll().stream().map(User::getId).toList());
     }
 
     @Test
     void updatesUserWithoutChangingCreationDate() {
-        User user = createUser("Maks", "maks@example.com", 27);
+        User user = createUser("Maks", "maks@gmail.com", 27);
         var createdAt = dao.findById(user.getId()).getCreatedAt();
         String newName = "Dima";
-        String newEmail = "dimon@example.com";
+        String newEmail = "dimon@gmail.com";
 
         assertTrue(dao.update(user.getId(), newName, newEmail, 28));
 
@@ -95,7 +98,7 @@ class HibernateUserDaoIntegrationTest {
 
     @Test
     void deletesUser() {
-        User user = createUser("Maks", "maks@example.com", 27);
+        User user = createUser("Maks", "maks@gmail.com", 27);
 
         assertTrue(dao.delete(user.getId()));
         assertNull(dao.findById(user.getId()));
@@ -104,15 +107,15 @@ class HibernateUserDaoIntegrationTest {
     @Test
     void reportsMissingId() {
         assertNull(dao.findById(1L));
-        assertFalse(dao.update(1L, "Maks", "maks@example.com", 27));
+        assertFalse(dao.update(1L, "Maks", "maks@gmail.com", 27));
         assertFalse(dao.delete(1L));
     }
 
     @Test
     void rejectsDuplicateEmailAndKeepsExistingUser() {
-        User user = createUser("Maks", "maks@example.com", 27);
+        User user = createUser("Maks", "maks@gmail.com", 27);
 
-        assertThrows(ConstraintViolationException.class,
+        assertThrows(DataIntegrityViolationException.class,
                 () -> dao.create(new User("German", user.getEmail(), 32)));
 
         // После отката неудачной вставки в базе должна остаться исходная запись

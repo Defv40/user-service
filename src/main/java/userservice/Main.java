@@ -1,15 +1,13 @@
 package userservice;
 
-import jakarta.persistence.PersistenceException;
-import org.hibernate.HibernateException;
-import org.hibernate.SessionFactory;
-import org.hibernate.cfg.Configuration;
-import org.hibernate.exception.ConstraintViolationException;
-import org.hibernate.exception.JDBCConnectionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import userservice.dao.UserDao;
-import userservice.dao.HibernateUserDao;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import userservice.entity.User;
 import userservice.service.UserService;
 import java.util.List;
@@ -20,18 +18,20 @@ public class Main {
     private final Scanner scanner;
     private final UserService userService;
 
-    public Main(Scanner scanner, UserDao userDao) {
+    public Main(Scanner scanner, UserService userService) {
         this.scanner = scanner;
-        this.userService = new UserService(userDao);
+        this.userService = userService;
     }
 
     public static void main(String[] args) {
-        try (SessionFactory sessionFactory = new Configuration().configure().addAnnotatedClass(User.class).buildSessionFactory();
+        try (var context = new SpringApplicationBuilder(UserServiceApplication.class)
+                .web(WebApplicationType.NONE)
+                .run(args);
              Scanner scanner = new Scanner(System.in)) {
-            new Main(scanner, new HibernateUserDao(sessionFactory)).run();
+            new Main(scanner, context.getBean(UserService.class)).run();
         } catch (RuntimeException e) {
             LOGGER.error("Не удалось запустить приложение", e);
-            System.err.println("Ошибка запуска. Проверьте PostgreSQL и настройки в hibernate.cfg.xml.");
+            System.err.println("Ошибка запуска. Проверьте PostgreSQL и настройки подключения.");
         }
     }
 
@@ -58,14 +58,13 @@ public class Main {
                     case "0" -> running = false;
                     default -> System.out.println("Нет такого пункта меню.");
                 }
-            } catch (ConstraintViolationException e) {
+            } catch (DataIntegrityViolationException e) {
                 System.out.println("Нарушено ограничение базы данных. Возможно, такой email уже используется.");
-            } catch (JDBCConnectionException e) {
+            } catch (DataAccessResourceFailureException | CannotCreateTransactionException e) {
                 System.out.println("Не удалось связаться с PostgreSQL. Проверьте, что сервер работает.");
-            } catch (HibernateException e) {
+            } catch (DataAccessException e) {
+                LOGGER.error("Ошибка работы с базой данных", e);
                 System.out.println("Ошибка работы с базой данных. Подробности записаны в лог.");
-            } catch (PersistenceException e) {
-                System.out.println("Не удалось выполнить операцию с базой данных. Подробности записаны в лог.");
             }
         }
         System.out.println("Программа завершена.");
