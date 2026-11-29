@@ -1,22 +1,28 @@
 package userservice.dao;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import userservice.entity.User;
+import userservice.event.UserEvent;
 import java.util.List;
 
 @Repository
 public class JpaUserDao implements UserDao {
     private final UserRepository repository;
+    private final ApplicationEventPublisher events;
 
-    public JpaUserDao(UserRepository repository) {
+    public JpaUserDao(UserRepository repository, ApplicationEventPublisher events) {
         this.repository = repository;
+        this.events = events;
     }
 
     @Override
+    @Transactional
     public void create(User user) {
         repository.save(user);
+        events.publishEvent(new UserEvent(UserEvent.Operation.CREATED, user.getEmail()));
     }
 
     @Override
@@ -54,6 +60,7 @@ public class JpaUserDao implements UserDao {
         }
 
         repository.delete(user);
+        events.publishEvent(new UserEvent(UserEvent.Operation.DELETED, user.getEmail()));
         return true;
     }
 }
