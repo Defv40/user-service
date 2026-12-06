@@ -1,7 +1,15 @@
 package userservice.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.hateoas.CollectionModel;
+import org.springframework.hateoas.EntityModel;
+import org.springframework.hateoas.Link;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -23,8 +31,12 @@ import userservice.service.UserService;
 import java.net.URI;
 import java.util.List;
 
+import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
+import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
+
 @RestController
 @RequestMapping("/api/users")
+@Tag(name = "Пользователи")
 public class UserController {
     private final UserService userService;
 
@@ -33,12 +45,17 @@ public class UserController {
     }
 
     @GetMapping
-    public List<UserResponse> findAll() {
-        return userService.findAll().stream().map(this::toResponse).toList();
+    @Operation(summary = "Получить список пользователей")
+    public CollectionModel<EntityModel<UserResponse>> findAll() {
+        List<EntityModel<UserResponse>> users = userService.findAll().stream().map(this::toResponse).toList();
+        return CollectionModel.of(users, usersLink().withSelfRel());
     }
 
     @GetMapping("/{id}")
-    public UserResponse findById(@PathVariable long id) {
+    @Operation(summary = "Получить пользователя по ID")
+    @ApiResponse(responseCode = "200", description = "Пользователь найден")
+    @ApiResponse(responseCode = "404", description = "Пользователь не найден", content = @Content)
+    public EntityModel<UserResponse> findById(@PathVariable long id) {
         User user = userService.findById(id);
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -48,7 +65,12 @@ public class UserController {
     }
 
     @PostMapping
-    public ResponseEntity<UserResponse> create(@Valid @RequestBody UserRequest request) {
+    @Operation(summary = "Создать пользователя")
+    @ApiResponse(responseCode = "201", description = "Пользователь создан",
+            headers = @Header(name = "Location", description = "Путь к новому пользователю"))
+    @ApiResponse(responseCode = "400", description = "Некорректные данные", content = @Content)
+    @ApiResponse(responseCode = "409", description = "Нарушение ограничения базы данных", content = @Content)
+    public ResponseEntity<EntityModel<UserResponse>> create(@Valid @RequestBody UserRequest request) {
         User user = new User(request.name().trim(), request.email().trim(), request.age());
         userService.create(user);
 
@@ -57,19 +79,27 @@ public class UserController {
     }
 
     @PutMapping("/{id}")
-    public MessageResponse update(@PathVariable long id, @Valid @RequestBody UserRequest request) {
+    @Operation(summary = "Обновить пользователя")
+    @ApiResponse(responseCode = "200", description = "Пользователь обновлён")
+    @ApiResponse(responseCode = "400", description = "Некорректные данные", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Пользователь не найден", content = @Content)
+    @ApiResponse(responseCode = "409", description = "Нарушение ограничения базы данных", content = @Content)
+    public EntityModel<MessageResponse> update(@PathVariable long id, @Valid @RequestBody UserRequest request) {
         if (!userService.update(id, request.name().trim(), request.email().trim(), request.age())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        return new MessageResponse("Пользователь успешно обновлён");
+        return EntityModel.of(new MessageResponse("Пользователь успешно обновлён"), userLink(id), usersLink());
     }
 
     @DeleteMapping("/{id}")
-    public MessageResponse delete(@PathVariable long id) {
+    @Operation(summary = "Удалить пользователя")
+    @ApiResponse(responseCode = "200", description = "Пользователь удалён")
+    @ApiResponse(responseCode = "404", description = "Пользователь не найден", content = @Content)
+    public EntityModel<MessageResponse> delete(@PathVariable long id) {
         if (!userService.delete(id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        return new MessageResponse("Пользователь успешно удалён");
+        return EntityModel.of(new MessageResponse("Пользователь успешно удалён"), usersLink());
     }
 
 
@@ -79,7 +109,16 @@ public class UserController {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Нарушение ограничения базы данных");
     }
 
-    private UserResponse toResponse(User user) {
-        return new UserResponse(user.getId(), user.getName(), user.getEmail(), user.getAge(), user.getCreatedAt());
+    private EntityModel<UserResponse> toResponse(User user) {
+        UserResponse response = new UserResponse(user.getId(), user.getName(), user.getEmail(), user.getAge(), user.getCreatedAt());
+        return EntityModel.of(response, userLink(user.getId()), usersLink());
+    }
+
+    private Link userLink(long id) {
+        return linkTo(methodOn(UserController.class).findById(id)).withSelfRel();
+    }
+
+    private Link usersLink() {
+        return linkTo(methodOn(UserController.class).findAll()).withRel("users");
     }
 }
