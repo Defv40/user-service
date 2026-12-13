@@ -1,0 +1,36 @@
+eureka.client.registry-fetch-interval-seconds: 5
+spring.cloud.loadbalancer.cache.enabled: false
+
+spring.cloud.gateway.server.webflux:
+  default-filters:
+    - PreserveHostHeader
+  routes:
+    - id: user-service
+      uri: lb://user-service
+      predicates:
+        - Path=/api/users,/api/users/**
+      filters:
+        - name: CircuitBreaker
+          args:
+            name: users
+            fallbackUri: forward:/fallback
+            statusCodes: [500, 502, 503, 504]
+    - id: notification-service
+      uri: lb://notification-service
+      predicates:
+        - Path=/api/notifications
+      filters:
+        - name: CircuitBreaker
+          args:
+            name: notifications
+            fallbackUri: forward:/fallback
+            statusCodes: [500, 502, 503, 504]
+
+resilience4j.circuitbreaker.configs.default:
+  slidingWindowSize: 5
+  minimumNumberOfCalls: 3
+  failureRateThreshold: 50
+  waitDurationInOpenState: 10s
+  permittedNumberOfCallsInHalfOpenState: 1
+
+resilience4j.timelimiter.configs.default.timeoutDuration: 10s

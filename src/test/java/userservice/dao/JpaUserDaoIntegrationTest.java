@@ -45,6 +45,7 @@ class JpaUserDaoIntegrationTest {
         context = new SpringApplicationBuilder(UserServiceApplication.class, KafkaTestConfig.class)
                 .web(WebApplicationType.NONE)
                 .run(
+                        "--spring.cloud.config.enabled=false",
                         "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
                         "--spring.datasource.username=" + POSTGRES.getUsername(),
                         "--spring.datasource.password=" + POSTGRES.getPassword(),

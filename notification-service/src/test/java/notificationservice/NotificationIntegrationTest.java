@@ -49,6 +49,7 @@ class NotificationIntegrationTest {
     @BeforeAll
     static void startSpring() {
         context = SpringApplication.run(NotificationServiceApplication.class,
+                "--spring.cloud.config.enabled=false",
                 "--server.address=127.0.0.1",
                 "--server.port=0",
                 "--spring.kafka.bootstrap-servers=" + KAFKA.getBootstrapServers(),
